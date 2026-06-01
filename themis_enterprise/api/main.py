@@ -12,8 +12,13 @@ from themis_enterprise.skills.skill_manager import SkillManager
 from themis_enterprise.compliance.rbac import RBAC, RoleRegistry
 import os
 
-# App state configuration
-DATABASE_URL = os.getenv("DATABASE_URL", "postgresql://themis:themis@localhost:5432/themis_audit")
+# App state configuration — all values must come from environment variables
+DATABASE_URL = os.getenv("DATABASE_URL")
+if not DATABASE_URL:
+    raise RuntimeError(
+        "DATABASE_URL environment variable is not set. "
+        "Example: postgresql://themis:yourpassword@localhost:5432/themis_audit"
+    )
 
 # Initialize global dependencies
 audit_store = AuditStore(db_url=DATABASE_URL)

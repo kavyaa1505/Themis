@@ -3,6 +3,15 @@ from fastapi.security import HTTPBearer, HTTPAuthCredentials
 from jose import jwt, JWTError
 from datetime import datetime, timedelta
 from typing import Optional
+import os
+
+# Load JWT secret from environment — never hardcode this
+_JWT_SECRET = os.getenv("JWT_SECRET_KEY")
+if not _JWT_SECRET:
+    raise RuntimeError(
+        "JWT_SECRET_KEY environment variable is not set. "
+        "Generate one with: python -c \"import secrets; print(secrets.token_hex(32))\""
+    )
 
 security = HTTPBearer()
 
@@ -24,7 +33,7 @@ async def get_current_user(
     try:
         payload = jwt.decode(
             token,
-            key="your-secret-key",
+            key=_JWT_SECRET,
             algorithms=["HS256"],
             options={"verify_signature": False}  # Used for testing unless populated with real SSO keys
         )
@@ -57,5 +66,5 @@ def create_token(user_id: str, email: str, roles: list[str], expires_delta: Opti
         "exp": expire,
     }
     
-    encoded_jwt = jwt.encode(to_encode, "your-secret-key", algorithm="HS256")
+    encoded_jwt = jwt.encode(to_encode, _JWT_SECRET, algorithm="HS256")
     return encoded_jwt
