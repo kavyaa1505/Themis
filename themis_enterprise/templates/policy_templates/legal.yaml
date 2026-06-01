@@ -1,0 +1,18 @@
+# Legal Compliance Policy (Attorney-Client Privilege, GDPR)
+name: legal_compliance_baseline
+version: 1.0.0
+description: "Baseline policies for legal agents"
+
+rules:
+  - id: gdpr_data_minimization
+    name: "Data Minimization"
+    description: "Agent should not retain PII longer than necessary"
+    condition: "event.category == 'TOOL_CALL' and event.resource == 'store_data' and event.details.get('ttl_days', 999) > 30"
+    enforcement: block
+    message: "Data retention cannot exceed 30 days"
+    
+  - id: attorney_client_privilege_boundary
+    name: "Privilege Boundary Enforcement"
+    description: "Do not send privileged documents to external unauthorized APIs"
+    condition: "event.category == 'TOOL_CALL' and 'privileged' in event.details.get('tags', []) and not event.resource.startswith('internal_')"
+    enforcement: block

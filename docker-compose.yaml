@@ -1,0 +1,38 @@
+version: '3.8'
+
+services:
+  db:
+    image: postgres:15-alpine
+    environment:
+      POSTGRES_USER: themis
+      POSTGRES_PASSWORD: themis_password
+      POSTGRES_DB: themis_audit
+    ports:
+      - "5432:5432"
+    volumes:
+      - db_data:/var/lib/postgresql/data
+
+  vault:
+    image: vault:1.13.3
+    environment:
+      VAULT_DEV_ROOT_TOKEN_ID: root_token
+      VAULT_DEV_LISTEN_ADDRESS: 0.0.0.0:8200
+    ports:
+      - "8200:8200"
+    cap_add:
+      - IPC_LOCK
+
+  api:
+    build: .
+    ports:
+      - "8000:8000"
+    environment:
+      DATABASE_URL: postgresql://themis:themis_password@db:5432/themis_audit
+      VAULT_ADDR: http://vault:8200
+      VAULT_TOKEN: root_token
+    depends_on:
+      - db
+      - vault
+
+volumes:
+  db_data:

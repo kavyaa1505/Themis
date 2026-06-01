@@ -1,0 +1,24 @@
+# Healthcare Compliance Policy (HIPAA 164.312)
+name: healthcare_hipaa_baseline
+version: 1.0.0
+description: "Baseline policies for healthcare agents processing PHI"
+
+rules:
+  - id: hipaa_164_312_b_audit
+    name: "Audit Logging Enabled"
+    description: "All skills interacting with PHI must have audit logging enabled"
+    condition: "event.category in ('SKILL_LOAD', 'SKILL_EXECUTE') and 'phi_access' in event.details.get('tags', [])"
+    enforcement: block
+    
+  - id: hipaa_164_312_a_2_encryption
+    name: "Encryption Enforcement"
+    description: "Any tool call transmitting data must use TLS 1.2+"
+    condition: "event.category == 'TOOL_CALL' and event.resource.startswith('http:')"
+    enforcement: block
+    message: "Cleartext HTTP is not allowed for PHI data transmission"
+
+  - id: hipaa_approved_skills_only
+    name: "Approved Skills Only"
+    description: "Only fully approved skills can be loaded"
+    condition: "event.category == 'SKILL_LOAD' and event.details.get('status') != 'approved'"
+    enforcement: block

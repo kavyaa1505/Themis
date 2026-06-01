@@ -1,0 +1,19 @@
+# Finance Compliance Policy (SOC2, PCI-DSS)
+name: finance_soc2_baseline
+version: 1.0.0
+description: "Baseline policies for finance agents"
+
+rules:
+  - id: soc2_segregation_of_duties
+    name: "Segregation of Duties"
+    description: "Skill creator cannot be the same as the approver"
+    condition: "event.category == 'APPROVAL_GRANT' and event.actor == event.details.get('creator_id')"
+    enforcement: block
+    
+  - id: pci_dss_no_cleartext_pan
+    name: "No Cleartext PAN Logging"
+    description: "Logs must not contain cleartext primary account numbers"
+    # Placeholder for a deeper regex or NLP check hook
+    condition: "event.category == 'TOOL_CALL' and 'credit_card' in str(event.details).lower()"
+    enforcement: audit_only
+    message: "Potential PAN data in tool call details. Flagged for review."
