@@ -8,7 +8,6 @@
 <p align="center">
   <img src="https://img.shields.io/badge/python-3.11+-blue.svg" alt="Python 3.11+"/>
   <img src="https://img.shields.io/badge/postgres-15+-blue.svg" alt="PostgreSQL 15+"/>
-  <img src="https://img.shields.io/badge/License-MIT-green.svg" alt="MIT License"/>
   <img src="https://img.shields.io/badge/Status-Alpha-orange.svg" alt="Alpha"/>
   <img src="https://img.shields.io/badge/Compliance-SOC2%20%7C%20HIPAA%20%7C%20GDPR--Ready-success.svg" alt="Compliance"/>
 </p>
@@ -279,12 +278,6 @@ pytest tests/unit/ -v
 4. Submit a Pull Request with a clear description of what you changed and why
 
 ---
-
-## License
-
-MIT License — see [LICENSE](LICENSE) for details.
-
-Copyright © 2026 Themis Enterprise Team
 
 ---
 
