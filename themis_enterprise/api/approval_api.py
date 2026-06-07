@@ -4,7 +4,7 @@ from fastapi import APIRouter, Depends, HTTPException, status
 
 from pydantic import BaseModel, Field
 
-from themis_enterprise.api.auth import User, get_current_active_user, get_admin_user
+from themis_enterprise.api.deps import User, get_current_active_user, get_admin_user
 
 router = APIRouter(
     prefix="/skills",
@@ -47,7 +47,7 @@ async def create_skill(
         name=skill.name,
         description=skill.description,
         status="pending_approval",
-        created_by=current_user.username,
+        created_by=current_user.user_id,
         created_at=datetime.now().timestamp()
     )
 
@@ -71,6 +71,6 @@ async def approve_skill(
         status=new_status,
         created_by="developer_user",
         created_at=datetime.now().timestamp() - 3600,
-        approved_by=current_user.username,
+        approved_by=current_user.user_id,
         approved_at=datetime.now().timestamp() if approval.approve else None
     )

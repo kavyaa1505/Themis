@@ -1,7 +1,7 @@
 from fastapi import Depends, HTTPException, status
 from fastapi.security import HTTPBearer, HTTPAuthCredentials
 from jose import jwt, JWTError
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from typing import Optional
 import os
 
@@ -35,7 +35,6 @@ async def get_current_user(
             token,
             key=_JWT_SECRET,
             algorithms=["HS256"],
-            options={"verify_signature": False}  # Used for testing unless populated with real SSO keys
         )
         user_id = payload.get("user_id")
         email = payload.get("email")
@@ -58,7 +57,7 @@ def create_token(user_id: str, email: str, roles: list[str], expires_delta: Opti
     if expires_delta is None:
         expires_delta = timedelta(hours=24)
     
-    expire = datetime.utcnow() + expires_delta
+    expire = datetime.now(timezone.utc) + expires_delta
     to_encode = {
         "user_id": user_id,
         "email": email,

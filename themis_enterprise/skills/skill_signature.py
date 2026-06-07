@@ -1,6 +1,9 @@
 """
 Skill signature management for Themis Enterprise.
 Uses Ed25519 keys via pynacl for signing and verifying skill content.
+
+Key loading is handled by `themis_enterprise.crypto.key_manager.KeyManager`,
+which integrates with HashiCorp Vault and SIGNING_KEY_BASE64 env fallback.
 """
 
 from typing import Optional
@@ -12,31 +15,9 @@ class SkillSignatureError(Exception):
     """Base exception for skill signature operations."""
     pass
 
-class KeyManager:
-    """Manages Ed25519 key generation, loading, and rotation."""
-    
-    @staticmethod
-    def generate_key_pair() -> nacl.signing.SigningKey:
-        """Generates a new Ed25519 signing key (private key)."""
-        return nacl.signing.SigningKey.generate()
-        
-    @staticmethod
-    def load_private_key(hex_key: str) -> nacl.signing.SigningKey:
-        """Loads a signing key from a hex string."""
-        try:
-            return nacl.signing.SigningKey(hex_key.encode('utf-8'), encoder=nacl.encoding.HexEncoder)
-        except Exception as e:
-            raise SkillSignatureError(f"Invalid private key format: {e}")
-            
-    @staticmethod
-    def export_public_key(signing_key: nacl.signing.SigningKey) -> str:
-        """Exports the public verification key as a hex string."""
-        verify_key = signing_key.verify_key
-        return verify_key.encode(encoder=nacl.encoding.HexEncoder).decode('utf-8')
-
 class SkillSigner:
-    """Signs skill content."""
-    
+    """Signs skill content using an Ed25519 signing key."""
+
     def __init__(self, signing_key: nacl.signing.SigningKey):
         self.signing_key = signing_key
 
@@ -54,7 +35,7 @@ class SkillVerifier:
     def __init__(self, public_key_hex: str):
         try:
             self.verify_key = nacl.signing.VerifyKey(
-                public_key_hex.encode('utf-8'), 
+                public_key_hex.encode('utf-8'),
                 encoder=nacl.encoding.HexEncoder
             )
         except Exception as e:
@@ -72,3 +53,4 @@ class SkillVerifier:
             return False
         except Exception as e:
             raise SkillSignatureError(f"Verification failed: {e}")
+

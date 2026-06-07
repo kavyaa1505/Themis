@@ -1,8 +1,11 @@
+-- Create sequence for audit log sequence numbers
+CREATE SEQUENCE IF NOT EXISTS audit_log_seq START WITH 1;
+
 -- Immutable audit log table (append-only, no updates or deletes)
 CREATE TABLE IF NOT EXISTS audit_log (
     id BIGSERIAL PRIMARY KEY,
     event_id UUID UNIQUE NOT NULL DEFAULT gen_random_uuid(),
-    sequence BIGINT UNIQUE NOT NULL,
+    sequence BIGINT UNIQUE NOT NULL DEFAULT nextval('audit_log_seq'),
     timestamp TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     category VARCHAR(50) NOT NULL,
     actor VARCHAR(255) NOT NULL,
