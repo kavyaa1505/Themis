@@ -4,7 +4,7 @@ Handles structured migrations for both SQLite and PostgreSQL backends.
 """
 import logging
 import sqlite3
-import psycopg2
+import asyncpg
 from typing import List, Optional
 from dataclasses import dataclass
 from enum import Enum
@@ -44,17 +44,73 @@ MIGRATIONS: List[Migration] = [
             );
         """,
         up_postgres="""
-            CREATE TABLE IF NOT EXISTS audit_events (
-                id SERIAL PRIMARY KEY,
-                timestamp TEXT NOT NULL,
-                actor TEXT NOT NULL,
-                category TEXT NOT NULL,
-                resource TEXT NOT NULL,
-                action TEXT NOT NULL,
-                payload JSONB NOT NULL,
-                parent_hash TEXT NOT NULL,
-                event_hash TEXT NOT NULL,
-                signature TEXT NOT NULL
+            CREATE SEQUENCE IF NOT EXISTS audit_log_seq START WITH 1;
+
+            CREATE TABLE IF NOT EXISTS audit_log (
+                id BIGSERIAL PRIMARY KEY,
+                event_id UUID UNIQUE NOT NULL DEFAULT gen_random_uuid(),
+                sequence BIGINT UNIQUE NOT NULL DEFAULT nextval('audit_log_seq'),
+                timestamp TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+                category VARCHAR(50) NOT NULL,
+                actor VARCHAR(255) NOT NULL,
+                action VARCHAR(255) NOT NULL,
+                resource VARCHAR(255) NOT NULL,
+                details JSONB NOT NULL DEFAULT '{}',
+                result VARCHAR(50) NOT NULL DEFAULT 'success',
+                rationale TEXT,
+                compliance_check VARCHAR(255),
+                regulation VARCHAR(255),
+                content_hash VARCHAR(64) NOT NULL UNIQUE,
+                parent_hash VARCHAR(64),
+                signature VARCHAR(256) NOT NULL,
+                created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+            );
+
+            CREATE INDEX IF NOT EXISTS idx_audit_log_actor ON audit_log(actor);
+            CREATE INDEX IF NOT EXISTS idx_audit_log_category ON audit_log(category);
+            CREATE INDEX IF NOT EXISTS idx_audit_log_timestamp ON audit_log(timestamp);
+            CREATE INDEX IF NOT EXISTS idx_audit_log_resource ON audit_log(resource);
+            CREATE INDEX IF NOT EXISTS idx_audit_log_sequence ON audit_log(sequence);
+
+            CREATE TABLE IF NOT EXISTS skill_versions (
+                id BIGSERIAL PRIMARY KEY,
+                skill_id VARCHAR(255) NOT NULL,
+                version INTEGER NOT NULL,
+                content TEXT NOT NULL,
+                created_by VARCHAR(255) NOT NULL,
+                created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+                approval_status VARCHAR(50) NOT NULL DEFAULT 'draft',
+                approved_by VARCHAR(255),
+                approved_at TIMESTAMPTZ,
+                rejection_reason TEXT,
+                content_hash VARCHAR(64) NOT NULL,
+                signature VARCHAR(256),
+                UNIQUE(skill_id, version)
+            );
+
+            CREATE INDEX IF NOT EXISTS idx_skill_versions_skill_id ON skill_versions(skill_id);
+            CREATE INDEX IF NOT EXISTS idx_skill_versions_status ON skill_versions(approval_status);
+
+            CREATE TABLE IF NOT EXISTS roles (
+                id BIGSERIAL PRIMARY KEY,
+                name VARCHAR(255) UNIQUE NOT NULL,
+                description TEXT,
+                created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+            );
+
+            CREATE TABLE IF NOT EXISTS role_permissions (
+                id BIGSERIAL PRIMARY KEY,
+                role_id BIGINT NOT NULL REFERENCES roles(id),
+                permission VARCHAR(255) NOT NULL,
+                UNIQUE(role_id, permission)
+            );
+
+            CREATE TABLE IF NOT EXISTS user_roles (
+                id BIGSERIAL PRIMARY KEY,
+                user_id VARCHAR(255) NOT NULL,
+                role_id BIGINT NOT NULL REFERENCES roles(id),
+                assigned_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+                UNIQUE(user_id, role_id)
             );
         """
     ),
@@ -75,24 +131,23 @@ MIGRATIONS: List[Migration] = [
             END;
         """,
         up_postgres="""
-            CREATE OR REPLACE FUNCTION prevent_audit_modifications()
-            RETURNS trigger AS $$
-            BEGIN 
-                RAISE EXCEPTION 'Modifications to audit_events are not allowed'; 
+            CREATE OR REPLACE FUNCTION prevent_audit_log_update() RETURNS TRIGGER AS $$
+            BEGIN
+                IF TG_OP = 'UPDATE' THEN
+                    RAISE EXCEPTION 'Audit log is immutable - updates not allowed';
+                ELSIF TG_OP = 'DELETE' THEN
+                    RAISE EXCEPTION 'Audit log is immutable - deletes not allowed';
+                END IF;
+                RETURN NEW;
             END;
             $$ LANGUAGE plpgsql;
 
             DO $$
             BEGIN
-                IF NOT EXISTS (SELECT 1 FROM pg_trigger WHERE tgname = 'prevent_update_audit_events') THEN
-                    CREATE TRIGGER prevent_update_audit_events 
-                    BEFORE UPDATE ON audit_events
-                    FOR EACH ROW EXECUTE FUNCTION prevent_audit_modifications();
-                END IF;
-                IF NOT EXISTS (SELECT 1 FROM pg_trigger WHERE tgname = 'prevent_delete_audit_events') THEN
-                    CREATE TRIGGER prevent_delete_audit_events 
-                    BEFORE DELETE ON audit_events
-                    FOR EACH ROW EXECUTE FUNCTION prevent_audit_modifications();
+                IF NOT EXISTS (SELECT 1 FROM pg_trigger WHERE tgname = 'audit_log_immutable') THEN
+                    CREATE TRIGGER audit_log_immutable
+                    BEFORE UPDATE OR DELETE ON audit_log
+                    FOR EACH ROW EXECUTE FUNCTION prevent_audit_log_update();
                 END IF;
             END $$;
         """
@@ -109,10 +164,10 @@ class MigrationManager:
     def _get_sqlite_conn(self):
         return sqlite3.connect(self.connection_string)
         
-    def _get_postgres_conn(self):
-        return psycopg2.connect(self.connection_string)
+    async def _get_postgres_conn(self) -> asyncpg.Connection:
+        return await asyncpg.connect(self.connection_string)
 
-    def _init_migrations_table(self) -> None:
+    async def _init_migrations_table(self) -> None:
         """Create the schema_migrations table if it doesn't exist."""
         if self.backend == BackendType.SQLITE:
             with self._get_sqlite_conn() as conn:
@@ -124,20 +179,24 @@ class MigrationManager:
                     )
                 """)
         else:
-            with self._get_postgres_conn() as conn:
-                with conn.cursor() as cursor:
-                    cursor.execute("""
-                        CREATE TABLE IF NOT EXISTS schema_migrations (
-                            version INTEGER PRIMARY KEY,
-                            name TEXT NOT NULL,
-                            applied_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-                        )
-                    """)
-                conn.commit()
+            conn = await self._get_postgres_conn()
+            try:
+                await conn.execute("""
+                    CREATE TABLE IF NOT EXISTS schema_migrations (
+                        version INTEGER PRIMARY KEY,
+                        name TEXT NOT NULL,
+                        applied_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                    )
+                """)
+            except Exception as e:
+                logger.error(f"Failed to initialize PostgreSQL migrations table: {e}")
+                raise
+            finally:
+                await conn.close()
 
-    def get_current_version(self) -> int:
+    async def get_current_version(self) -> int:
         """Retrieve the current database schema version."""
-        self._init_migrations_table()
+        await self._init_migrations_table()
         
         if self.backend == BackendType.SQLITE:
             with self._get_sqlite_conn() as conn:
@@ -145,15 +204,19 @@ class MigrationManager:
                 row = cursor.fetchone()
                 return row[0] if row and row[0] is not None else 0
         else:
-            with self._get_postgres_conn() as conn:
-                with conn.cursor() as cursor:
-                    cursor.execute("SELECT MAX(version) FROM schema_migrations")
-                    row = cursor.fetchone()
-                    return row[0] if row and row[0] is not None else 0
+            conn = await self._get_postgres_conn()
+            try:
+                val = await conn.fetchval("SELECT MAX(version) FROM schema_migrations")
+                return val if val is not None else 0
+            except Exception as e:
+                logger.error(f"Failed to query PostgreSQL schema version: {e}")
+                raise
+            finally:
+                await conn.close()
 
-    def apply_migrations(self, target_version: Optional[int] = None) -> None:
+    async def apply_migrations(self, target_version: Optional[int] = None) -> None:
         """Apply all pending migrations up to target_version."""
-        current_version = self.get_current_version()
+        current_version = await self.get_current_version()
         
         sorted_migrations = sorted(MIGRATIONS, key=lambda m: m.version)
         
@@ -163,9 +226,9 @@ class MigrationManager:
                 
             if migration.version > current_version:
                 logger.info(f"Applying migration {migration.version}: {migration.name}")
-                self._apply_single(migration)
+                await self._apply_single(migration)
 
-    def _apply_single(self, migration: Migration) -> None:
+    async def _apply_single(self, migration: Migration) -> None:
         """Apply a single migration to the database."""
         if self.backend == BackendType.SQLITE:
             with self._get_sqlite_conn() as conn:
@@ -176,11 +239,16 @@ class MigrationManager:
                     (migration.version, migration.name)
                 )
         else:
-            with self._get_postgres_conn() as conn:
-                with conn.cursor() as cursor:
-                    cursor.execute(migration.up_postgres)
-                    cursor.execute(
-                        "INSERT INTO schema_migrations (version, name) VALUES (%s, %s)",
-                        (migration.version, migration.name)
+            conn = await self._get_postgres_conn()
+            try:
+                async with conn.transaction():
+                    await conn.execute(migration.up_postgres)
+                    await conn.execute(
+                        "INSERT INTO schema_migrations (version, name) VALUES ($1, $2)",
+                        migration.version, migration.name
                     )
-                conn.commit()
+            except Exception as e:
+                logger.error(f"Failed to apply migration {migration.version}: {e}")
+                raise
+            finally:
+                await conn.close()

@@ -20,7 +20,13 @@ class KeyManager:
         key_base64 = os.getenv("SIGNING_KEY_BASE64")
         if key_base64:
             return nacl.signing.SigningKey(key_base64.encode(), encoder=nacl.encoding.Base64Encoder)
-        return nacl.signing.SigningKey(b'\x00' * 32)
+        raise RuntimeError(
+            "No signing key available. Either configure Vault (VAULT_ADDR + VAULT_TOKEN) "
+            "or set SIGNING_KEY_BASE64. "
+            "Generate one with: python -c \"import nacl.signing, nacl.encoding; "
+            "k=nacl.signing.SigningKey.generate(); "
+            "print(k.encode(nacl.encoding.Base64Encoder).decode())\""
+        )
         
     def get_signing_key(self) -> nacl.signing.SigningKey:
         """Load signing key from Vault."""

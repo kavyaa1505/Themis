@@ -4,7 +4,7 @@ from fastapi import APIRouter, Depends, HTTPException
 
 from pydantic import BaseModel
 
-from themis_enterprise.api.auth import User, get_admin_user
+from themis_enterprise.api.deps import User, get_admin_user
 from themis_enterprise.templates.compliance_exports import soc2_export, hipaa_export, eu_ai_act, gdpr_export
 
 router = APIRouter(
@@ -34,7 +34,7 @@ async def export_soc2_report(current_user: User = Depends(get_admin_user)):
     return ComplianceExportResponse(
         report_type="SOC2",
         generated_at=datetime.now().isoformat(),
-        generated_by=current_user.username,
+        generated_by=current_user.email,
         report_data=report
     )
 
@@ -52,7 +52,7 @@ async def export_hipaa_report(current_user: User = Depends(get_admin_user)):
     return ComplianceExportResponse(
         report_type="HIPAA",
         generated_at=datetime.now().isoformat(),
-        generated_by=current_user.username,
+        generated_by=current_user.email,
         report_data=report
     )
 
@@ -70,7 +70,7 @@ async def export_eu_ai_act_report(current_user: User = Depends(get_admin_user)):
     return ComplianceExportResponse(
         report_type="EU_AI_ACT",
         generated_at=datetime.now().isoformat(),
-        generated_by=current_user.username,
+        generated_by=current_user.email,
         report_data=report
     )
 
@@ -88,6 +88,6 @@ async def export_gdpr_report(current_user: User = Depends(get_admin_user)):
     return ComplianceExportResponse(
         report_type="GDPR",
         generated_at=datetime.now().isoformat(),
-        generated_by=current_user.username,
+        generated_by=current_user.email,
         report_data=report
     )

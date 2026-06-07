@@ -3,7 +3,7 @@ FastAPI endpoints for skill management and approval workflow.
 All endpoints require RBAC permission checks.
 """
 
-from fastapi import FastAPI, HTTPException, Depends
+from fastapi import APIRouter, HTTPException, Depends
 from pydantic import BaseModel
 from typing import Optional
 from datetime import datetime
@@ -11,7 +11,7 @@ from datetime import datetime
 from themis_enterprise.api.deps import get_current_user, get_skill_manager, get_rbac
 from themis_enterprise.compliance.rbac import Permission
 
-app = FastAPI(title="Themis Enterprise Skills API")
+router = APIRouter()
 
 class SkillCreateRequest(BaseModel):
     skill_id: str
@@ -25,7 +25,7 @@ class SkillRejectionRequest(BaseModel):
     reason: str
 
 
-@app.post("/api/v1/skills")
+@router.post("/api/v1/skills")
 async def create_skill(
     req: SkillCreateRequest,
     current_user = Depends(get_current_user),
@@ -55,7 +55,7 @@ async def create_skill(
         raise HTTPException(status_code=500, detail=str(e))
 
 
-@app.post("/api/v1/skills/{skill_id}/{version}/submit-review")
+@router.post("/api/v1/skills/{skill_id}/{version}/submit-review")
 async def submit_for_review(
     skill_id: str,
     version: int,
@@ -81,7 +81,7 @@ async def submit_for_review(
         raise HTTPException(status_code=500, detail=str(e))
 
 
-@app.post("/api/v1/skills/{skill_id}/{version}/approve")
+@router.post("/api/v1/skills/{skill_id}/{version}/approve")
 async def approve_skill(
     skill_id: str,
     version: int,
@@ -107,7 +107,7 @@ async def approve_skill(
         raise HTTPException(status_code=500, detail=str(e))
 
 
-@app.post("/api/v1/skills/{skill_id}/{version}/reject")
+@router.post("/api/v1/skills/{skill_id}/{version}/reject")
 async def reject_skill(
     skill_id: str,
     version: int,

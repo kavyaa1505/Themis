@@ -13,6 +13,7 @@ services:
       - db_data:/var/lib/postgresql/data
 
   vault:
+    # WARNING: dev mode — data is in-memory and lost on restart. Not for production.
     image: vault:1.13.3
     environment:
       VAULT_DEV_ROOT_TOKEN_ID: ${VAULT_TOKEN}

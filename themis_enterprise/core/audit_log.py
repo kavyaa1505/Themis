@@ -60,11 +60,13 @@ class AuditEvent:
         """
         Compute the SHA-256 hash of the deterministic JSON representation.
         The signature is excluded from the hash calculation so the hash can be signed.
+        Stripping the key entirely (not nulling it) ensures the hash is stable
+        regardless of what the signature field is set to.
         """
         data = asdict(self)
-        # Exclude signature from hashing to allow signing the hash
-        if 'signature' in data:
-            data['signature'] = None
-            
+        # Remove signature entirely — nulling it would still change the JSON if a
+        # real signature was set later, making the stored hash invalid.
+        data.pop('signature', None)
+
         json_str = json.dumps(data, sort_keys=True, cls=DatetimeEncoder)
         return hashlib.sha256(json_str.encode('utf-8')).hexdigest()

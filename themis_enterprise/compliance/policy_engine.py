@@ -3,6 +3,7 @@ from dataclasses import dataclass
 from typing import Any, Dict, List
 
 import yaml
+import simpleeval
 
 logger = logging.getLogger(__name__)
 
@@ -68,16 +69,20 @@ class PolicyEngine:
             
     def _evaluate_condition(self, condition: str, event: Dict[str, Any]) -> bool:
         """
-        Evaluate a simple python-like expression against an event context.
-        Uses a highly restricted eval environment for security.
+        Evaluate a simple expression against an event context using simpleeval.
+        Supports comparisons, boolean operators, and attribute/item access on `event`.
+        Does NOT allow arbitrary Python code execution.
         """
-        # Create a safe execution namespace containing only the event
-        allowed_globals = {"__builtins__": {}}
-        allowed_locals = {"event": event}
-        
         try:
-            # We assume conditions use standard python syntax: event.get('action') == 'delete'
-            return bool(eval(condition, allowed_globals, allowed_locals))
+            result = simpleeval.simple_eval(
+                condition,
+                names={"event": event},
+                functions={},
+            )
+            return bool(result)
+        except simpleeval.InvalidExpression as e:
+            logger.warning(f"Invalid policy condition '{condition}': {e}")
+            return False
         except Exception as e:
             logger.warning(f"Error evaluating condition '{condition}': {e}")
             return False

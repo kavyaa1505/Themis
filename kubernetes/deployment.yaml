@@ -34,6 +34,11 @@ spec:
             secretKeyRef:
               name: vault-token-secret
               key: token
+        - name: JWT_SECRET_KEY
+          valueFrom:
+            secretKeyRef:
+              name: themis-jwt-secret
+              key: jwt-secret-key
         resources:
           requests:
             cpu: 250m
